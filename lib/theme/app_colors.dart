@@ -1,75 +1,65 @@
 import 'package:flutter/material.dart';
 
+/// Colour palette + Material themes.
 class RemoteColors {
-  // Dark Theme
-  static const Color darkBackground = Color(0xFF14161C);
-  static const Color darkSurface = Color(0xFF1D2028);
-  static const Color darkSurfaceLight = Color(0xFF262B36);
-  static const Color darkShadow = Color(0xFF0A0B0E);
-  static const Color darkTextPrimary = Color(0xFFF0F3F8);
-  static const Color darkTextSecondary = Color(0xFF8A93A6);
+  RemoteColors._();
 
-  // Power Red Button
-  static const Color powerRed = Color(0xFFFF3333);
-  static const Color powerRedLight = Color(0xFFFF5252);
-  static const Color powerRedDark = Color(0xFFCC1111);
+  // Dark
+  static const darkBackground = Color(0xFF12141A);
+  static const darkSurface = Color(0xFF1D2029);
+  static const darkTextPrimary = Color(0xFFF0F3F8);
+  static const darkTextSecondary = Color(0xFF8A93A6);
 
-  // Indicators
-  static const Color connectedGreen = Color(0xFF00E676);
-  static const Color irBlue = Color(0xFF00B0FF);
+  // Light
+  static const lightBackground = Color(0xFFF0F3F8);
+  static const lightSurface = Color(0xFFF7F9FC);
+  static const lightTextPrimary = Color(0xFF1E2638);
+  static const lightTextSecondary = Color(0xFF6E798F);
 
-  // Light Theme
-  static const Color lightBackground = Color(0xFFF0F3F7);
-  static const Color lightSurface = Color(0xFFF7F9FC);
-  static const Color lightSurfaceHighlight = Color(0xFFFFFFFF);
-  static const Color lightShadow = Color(0xFFCAD4E2);
-  static const Color lightBorder = Color(0xFFD8E0EC);
-  static const Color lightTextPrimary = Color(0xFF1E2638);
-  static const Color lightTextSecondary = Color(0xFF6E798F);
+  // Accents
+  static const powerRed = Color(0xFFFF3333);
+  static const connectedGreen = Color(0xFF00E676);
+  static const irBlue = Color(0xFF00B0FF);
 
-  // Accent Badges
-  static const Color youtubeRed = Color(0xFFFF0000);
-  static const Color videoPlayerBlue = Color(0xFF1976D2);
-  static const Color customGreen = Color(0xFF43A047);
-  static const Color customOrange = Color(0xFFFF9800);
-  static const Color customPurple = Color(0xFF8E24AA);
-  static const Color customCyan = Color(0xFF00ACC1);
-
-  // Context-aware color helpers
-  static Color background(bool isDark) => isDark ? darkBackground : lightBackground;
-  static Color surface(bool isDark) => isDark ? darkSurface : lightSurface;
-  static Color surfaceLight(bool isDark) => isDark ? darkSurfaceLight : lightSurfaceHighlight;
-  static Color textPrimary(bool isDark) => isDark ? darkTextPrimary : lightTextPrimary;
-  static Color textSecondary(bool isDark) => isDark ? darkTextSecondary : lightTextSecondary;
-  static Color cardBorder(bool isDark) => isDark ? Colors.white.withAlpha(14) : Colors.black.withAlpha(14);
+  static Color background(bool dark) => dark ? darkBackground : lightBackground;
+  static Color surface(bool dark) => dark ? darkSurface : lightSurface;
+  static Color textPrimary(bool dark) => dark ? darkTextPrimary : lightTextPrimary;
+  static Color textSecondary(bool dark) => dark ? darkTextSecondary : lightTextSecondary;
+  static Color hairline(bool dark) =>
+      dark ? const Color(0x14FFFFFF) : const Color(0x14000000);
 }
 
 class AppTheme {
-  static ThemeData get darkTheme {
+  AppTheme._();
+
+  static ThemeData _build(Brightness b) {
+    final dark = b == Brightness.dark;
     return ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: RemoteColors.darkBackground,
+      useMaterial3: true,
+      brightness: b,
+      scaffoldBackgroundColor: RemoteColors.background(dark),
       colorScheme: ColorScheme.fromSeed(
         seedColor: RemoteColors.irBlue,
-        brightness: Brightness.dark,
-        surface: RemoteColors.darkSurface,
+        brightness: b,
+        surface: RemoteColors.surface(dark),
       ),
-      useMaterial3: true,
-      fontFamily: 'Roboto',
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: RemoteColors.surface(dark),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: dark ? const Color(0xFF2A2F3C) : const Color(0xFF1E2638),
+        contentTextStyle: const TextStyle(color: Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
     );
   }
 
-  static ThemeData get lightTheme {
-    return ThemeData(
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: RemoteColors.lightBackground,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: RemoteColors.irBlue,
-        brightness: Brightness.light,
-        surface: RemoteColors.lightSurface,
-      ),
-      useMaterial3: true,
-      fontFamily: 'Roboto',
-    );
-  }
+  static ThemeData get darkTheme => _build(Brightness.dark);
+  static ThemeData get lightTheme => _build(Brightness.light);
 }

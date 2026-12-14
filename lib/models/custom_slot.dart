@@ -1,19 +1,44 @@
 import 'package:flutter/material.dart';
+import 'remote_command.dart';
 
-enum CustomSlotType {
-  irCommand,
-}
-
+/// A user-editable button (name, IR code, icon). Six exist: 1-2 on the main
+/// page, 3-6 on the "More Controls" page.
+@immutable
 class CustomSlot {
-  final int slotIndex; // 1 to 6
+  final int index; // 1..6
   final String defaultTitle;
-  String title;
-  int irCommand; // 0x00 to 0xFF
-  String iconKey;
-  final CustomSlotType type;
+  final int defaultCmd;
+  final String defaultIcon;
   final Color accentColor;
+  final String title;
+  final int irCommand;
+  final String iconKey;
 
-  static const Map<String, IconData> availableIcons = {
+  const CustomSlot({
+    required this.index,
+    required this.defaultTitle,
+    required this.defaultCmd,
+    required this.defaultIcon,
+    required this.accentColor,
+    required this.title,
+    required this.irCommand,
+    required this.iconKey,
+  });
+
+  const CustomSlot._default(
+    this.index,
+    String title,
+    int cmd,
+    String icon,
+    this.accentColor,
+  )   : defaultTitle = title,
+        defaultCmd = cmd,
+        defaultIcon = icon,
+        title = title,
+        irCommand = cmd,
+        iconKey = icon;
+
+  static const Map<String, IconData> icons = {
     'tv': Icons.live_tv_rounded,
     'youtube': Icons.play_arrow_rounded,
     'video': Icons.smart_display_rounded,
@@ -32,81 +57,35 @@ class CustomSlot {
     'bolt': Icons.bolt_rounded,
   };
 
-  CustomSlot({
-    required this.slotIndex,
-    required this.defaultTitle,
-    required this.title,
-    required this.irCommand,
-    required this.iconKey,
-    this.type = CustomSlotType.irCommand,
-    required this.accentColor,
-  });
+  IconData get icon => icons[iconKey] ?? Icons.tune_rounded;
+  String get hex => hexByte(irCommand);
+  String get frame => irFrameHex(irCommand);
+  bool get isEdited =>
+      title != defaultTitle || irCommand != defaultCmd || iconKey != defaultIcon;
+  String get location => index <= 2 ? 'Main page' : 'More controls';
 
-  IconData get icon => availableIcons[iconKey] ?? Icons.tune_rounded;
-
-  bool get isAppAction => false;
-
-  String get irHex => '0x${irCommand.toRadixString(16).padLeft(2, '0').toUpperCase()}';
-
-  String get fullFrameHex =>
-      '00BC${irCommand.toRadixString(16).padLeft(2, '0').toUpperCase()}${(0xFF - irCommand).toRadixString(16).padLeft(2, '0').toUpperCase()}';
-
-  static List<CustomSlot> createDefaultSlots() {
-    return [
-      // Slot 1: IP TV on Page 1 (Default IR 0x15)
-      CustomSlot(
-        slotIndex: 1,
-        defaultTitle: 'IP TV',
-        title: 'IP TV',
-        irCommand: 0x15,
-        iconKey: 'tv',
-        accentColor: const Color(0xFF2979FF),
-      ),
-      // Slot 2: YouTube VIP on Page 1 (Default IR 0x41)
-      CustomSlot(
-        slotIndex: 2,
-        defaultTitle: 'YouTube VIP',
-        title: 'YouTube VIP',
-        irCommand: 0x41,
-        iconKey: 'youtube',
-        accentColor: const Color(0xFFFF0000),
-      ),
-      // Slot 3: Video Player on Page 2 (Default IR 0x57)
-      CustomSlot(
-        slotIndex: 3,
-        defaultTitle: 'Video Player',
-        title: 'Video Player',
-        irCommand: 0x57,
-        iconKey: 'video',
-        accentColor: const Color(0xFF1E88E5),
-      ),
-      // Slot 4: Settings on Page 2 (Default IR 0x5A)
-      CustomSlot(
-        slotIndex: 4,
-        defaultTitle: 'Settings',
-        title: 'Settings',
-        irCommand: 0x5A,
-        iconKey: 'settings',
-        accentColor: const Color(0xFF455A64),
-      ),
-      // Slot 5: LocalSend on Page 2 (Default IR 0x5C)
-      CustomSlot(
-        slotIndex: 5,
-        defaultTitle: 'LocalSend',
-        title: 'LocalSend',
-        irCommand: 0x5C,
-        iconKey: 'send',
-        accentColor: const Color(0xFF00B0FF),
-      ),
-      // Slot 6: Movie on Page 2 (Default IR 0x5D)
-      CustomSlot(
-        slotIndex: 6,
-        defaultTitle: 'Movie',
-        title: 'Movie',
-        irCommand: 0x5D,
-        iconKey: 'movie',
-        accentColor: const Color(0xFFFF9800),
-      ),
-    ];
+  CustomSlot copyWith({String? title, int? irCommand, String? iconKey}) {
+    return CustomSlot(
+      index: index,
+      defaultTitle: defaultTitle,
+      defaultCmd: defaultCmd,
+      defaultIcon: defaultIcon,
+      accentColor: accentColor,
+      title: title ?? this.title,
+      irCommand: irCommand ?? this.irCommand,
+      iconKey: iconKey ?? this.iconKey,
+    );
   }
+
+  Map<String, Object> toJson() =>
+      {'index': index, 'title': title, 'cmd': irCommand, 'icon': iconKey};
+
+  static const List<CustomSlot> defaults = [
+    CustomSlot._default(1, 'IP TV', 0x15, 'tv', Color(0xFF2979FF)),
+    CustomSlot._default(2, 'YouTube VIP', 0x41, 'youtube', Color(0xFFFF0000)),
+    CustomSlot._default(3, 'Video Player', 0x57, 'video', Color(0xFF1E88E5)),
+    CustomSlot._default(4, 'Settings', 0x5A, 'settings', Color(0xFF455A64)),
+    CustomSlot._default(5, 'LocalSend', 0x5C, 'send', Color(0xFF00B0FF)),
+    CustomSlot._default(6, 'Movie', 0x5D, 'movie', Color(0xFFFF9800)),
+  ];
 }

@@ -193,7 +193,7 @@ class _TxToast extends StatelessWidget {
     return ListenableBuilder(
       listenable: ir,
       builder: (_, __) {
-        final show = ir.isTransmitting;
+        final show = ir.transmissionState != IrTransmissionState.idle;
         return AnimatedOpacity(
           opacity: show ? 1 : 0,
           duration: const Duration(milliseconds: 150),

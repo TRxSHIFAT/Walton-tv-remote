@@ -1,173 +1,98 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../models/remote_command.dart';
 
-enum IrTransmissionState {
-  idle,
-  sending,
-  success,
-  failure,
-}
+enum IrTransmissionState { idle, sending, success, failure }
 
-class IrTransmissionLog {
-  final int command;
+class IrLogEntry {
   final String label;
-  final String hexFrame;
-  final bool success;
-  final DateTime timestamp;
-  final String? errorMessage;
-
-  IrTransmissionLog({
-    required this.command,
-    required this.label,
-    required this.hexFrame,
-    required this.success,
-    required this.timestamp,
-    this.errorMessage,
-  });
+  final int cmd;
+  final String frame;
+  final bool ok;
+  final DateTime time;
+  final String? error;
+  const IrLogEntry(this.label, this.cmd, this.frame, this.ok, this.time, [this.error]);
 }
 
+/// Talks to the Kotlin IR transmitter over the `walton_tv_ir` channel.
 class IrService extends ChangeNotifier {
-  static const MethodChannel _channel = MethodChannel('walton_tv_ir');
-  static final IrService _instance = IrService._internal();
+  static final IrService _i = IrService._();
+  factory IrService() => _i;
+  IrService._();
 
-  factory IrService() => _instance;
-  IrService._internal();
+  static const _ch = MethodChannel('walton_tv_ir');
 
-  bool _isChecking = false;
-  bool _hasIrEmitter = false;
-  bool _isTransmitting = false;
-  IrTransmissionState _transmissionState = IrTransmissionState.idle;
-  bool? _lastTransmissionSuccess;
-  String? _lastSentHex;
-  String? _lastSentLabel;
-  Timer? _stateResetTimer;
-  final List<IrTransmissionLog> _logs = [];
+  bool _hasEmitter = false;
+  IrTransmissionState _state = IrTransmissionState.idle;
+  String? _lastLabel;
+  String? _lastFrame;
+  Timer? _idleTimer;
+  final List<IrLogEntry> _logs = [];
 
-  bool get isChecking => _isChecking;
-  bool get hasIrEmitter => _hasIrEmitter;
-  bool get isTransmitting => _isTransmitting;
-  IrTransmissionState get transmissionState => _transmissionState;
-  bool? get lastTransmissionSuccess => _lastTransmissionSuccess;
-  String? get lastSentHex => _lastSentHex;
-  String? get lastSentLabel => _lastSentLabel;
-  List<IrTransmissionLog> get logs => List.unmodifiable(_logs);
+  bool get hasIrEmitter => _hasEmitter;
+  IrTransmissionState get transmissionState => _state;
+  bool get isTransmitting => _state == IrTransmissionState.sending;
+  String? get lastSentLabel => _lastLabel;
+  String? get lastSentHex => _lastFrame;
+  List<IrLogEntry> get logs => List.unmodifiable(_logs);
 
-  /// Initializes and checks device IR emitter availability
   Future<bool> checkIrEmitter() async {
-    _isChecking = true;
-    notifyListeners();
-
     try {
-      final result = await _channel.invokeMethod<bool>('hasIrEmitter');
-      _hasIrEmitter = result ?? false;
-    } on MissingPluginException {
-      // Running on web, desktop, or preview without platform channel
-      debugPrint('MethodChannel walton_tv_ir not implemented on current platform.');
-      _hasIrEmitter = false;
+      _hasEmitter = await _ch.invokeMethod<bool>('hasIrEmitter') ?? false;
     } catch (e) {
-      debugPrint('Error checking IR emitter: $e');
-      _hasIrEmitter = false;
-    } finally {
-      _isChecking = false;
-      notifyListeners();
+      debugPrint('IR check failed: $e');
+      _hasEmitter = false;
     }
-
-    return _hasIrEmitter;
+    notifyListeners();
+    return _hasEmitter;
   }
 
-  /// Sends a Walton TV IR command (0x00 to 0xFF)
-  /// Frame format: 0x00 0xBC CMD (0xFF - CMD)
-  /// Carrier: 38 kHz, True LSB bit order
-  Future<bool> sendCommand(int command, {String label = 'Command'}) async {
-    if (command < 0 || command > 0xFF) {
-      debugPrint('Invalid IR command: $command. Must be 0x00..0xFF');
-      return false;
-    }
+  Future<bool> sendCommand(int cmd, {String label = 'Command'}) async {
+    if (cmd < 0 || cmd > 0xFF) return false;
 
-    final int inv = 0xFF - command;
-    final String hexFrame =
-        '00BC${command.toRadixString(16).padLeft(2, '0').toUpperCase()}${inv.toRadixString(16).padLeft(2, '0').toUpperCase()}';
-
-    _stateResetTimer?.cancel();
-    _isTransmitting = true;
-    _transmissionState = IrTransmissionState.sending;
-    _lastSentHex = hexFrame;
-    _lastSentLabel = label;
+    final frame = irFrameHex(cmd);
+    _idleTimer?.cancel();
+    _state = IrTransmissionState.sending;
+    _lastLabel = label;
+    _lastFrame = frame;
     notifyListeners();
 
-    bool success = false;
-    String? errorMsg;
-
+    var ok = false;
+    String? error;
     try {
-      final result = await _channel.invokeMethod<bool>(
-        'sendCommand',
-        {'command': command},
-      );
-      success = result ?? false;
-    } on MissingPluginException {
-      debugPrint('IR TX Failed: MethodChannel not available on this platform.');
-      success = false;
-      errorMsg = 'MethodChannel not available / IR Blaster not detected';
+      ok = await _ch.invokeMethod<bool>('sendCommand', {'command': cmd}) ?? false;
     } on PlatformException catch (e) {
-      debugPrint('PlatformException sending IR: ${e.message}');
-      success = false;
-      errorMsg = e.message ?? 'Transmission failed';
+      error = e.message ?? e.code;
+    } on MissingPluginException {
+      error = 'IR channel not available';
     } catch (e) {
-      debugPrint('Unexpected error sending IR: $e');
-      success = false;
-      errorMsg = e.toString();
-    } finally {
-      _isTransmitting = false;
-      _lastTransmissionSuccess = success;
-      _transmissionState = success ? IrTransmissionState.success : IrTransmissionState.failure;
-
-      // Add to audit log (keep last 50 logs)
-      _logs.insert(
-        0,
-        IrTransmissionLog(
-          command: command,
-          label: label,
-          hexFrame: hexFrame,
-          success: success,
-          timestamp: DateTime.now(),
-          errorMessage: errorMsg,
-        ),
-      );
-      if (_logs.length > 50) {
-        _logs.removeLast();
-      }
-
-      notifyListeners();
-
-      // Reset feedback state to idle after 250ms
-      _stateResetTimer = Timer(const Duration(milliseconds: 250), () {
-        _transmissionState = IrTransmissionState.idle;
-        notifyListeners();
-      });
+      error = e.toString();
     }
 
-    return success;
+    _state = ok ? IrTransmissionState.success : IrTransmissionState.failure;
+    _logs.insert(0, IrLogEntry(label, cmd, frame, ok, DateTime.now(), error));
+    if (_logs.length > 30) _logs.removeLast();
+    notifyListeners();
+
+    _idleTimer = Timer(const Duration(milliseconds: 260), () {
+      _state = IrTransmissionState.idle;
+      notifyListeners();
+    });
+    return ok;
   }
 
-  /// Sends a test command (Power 0x00) for hardware validation
-  Future<bool> sendTestCommand() async {
-    return sendCommand(0x00, label: 'Test IR (Power)');
-  }
+  Future<bool> sendTest() => sendCommand(WaltonCommands.power.cmd, label: 'Test (Power)');
 
-  /// Clears the IR transmission audit log
   void clearLogs() {
     _logs.clear();
     notifyListeners();
   }
 
-  /// Opens an external URL via platform channel intent
-  Future<bool> openExternalUrl(String url) async {
+  Future<bool> openUrl(String url) async {
     try {
-      final result = await _channel.invokeMethod<bool>('openUrl', {'url': url});
-      return result ?? false;
-    } catch (e) {
-      debugPrint('Error opening external url: $e');
+      return await _ch.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+    } catch (_) {
       return false;
     }
   }
