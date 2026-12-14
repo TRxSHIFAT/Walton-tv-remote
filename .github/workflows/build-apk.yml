@@ -48,6 +48,9 @@ jobs:
         run: |
           flutter doctor -v
 
+      - name: Regenerate Android Gradle scaffold (match Flutter SDK)
+        run: bash tool/regen_android.sh
+
       - name: Install Dependencies
         run: |
           flutter pub get
